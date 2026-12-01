@@ -1502,7 +1502,12 @@ main:focus {
   height: 100%;
   opacity: 0;
   transition: opacity 500ms ease;
+  touch-action: pan-y;
   width: 100%;
+}
+
+.hero-globe__canvas:active {
+  cursor: grabbing;
 }
 
 .hero-globe__canvas {
