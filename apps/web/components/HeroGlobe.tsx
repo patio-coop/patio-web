@@ -53,6 +53,7 @@ const markers: Marker[] = locations.map(({ location }) => ({
 
 const theta = 0.18;
 const globeScale = 1.08;
+const initialPhi = 0.24;
 
 function projectLocation(
   [latitude, longitude]: [number, number],
@@ -91,11 +92,14 @@ function projectLocation(
 export function HeroGlobe() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const labelRefs = useRef<(HTMLButtonElement | null)[]>([]);
-  const pointerInteracting = useRef<number | null>(null);
-  const pointerInteractionMovement = useRef(0);
+  const phiRef = useRef(initialPhi);
+  const pointerInteracting = useRef<{
+    pointerId: number;
+    startX: number;
+    startPhi: number;
+  } | null>(null);
 
   useEffect(() => {
-    let phi = Math.PI;
     let width = 0;
     const canvas = canvasRef.current;
 
@@ -116,7 +120,7 @@ export function HeroGlobe() {
       width: width * devicePixelRatio,
       height: width * devicePixelRatio,
       scale: globeScale,
-      phi: 0.24,
+      phi: phiRef.current,
       theta,
       dark: 1,
       diffuse: 1.3,
@@ -130,11 +134,10 @@ export function HeroGlobe() {
       markers,
       onRender: (state) => {
         if (pointerInteracting.current === null) {
-          phi += 0.0025;
+          phiRef.current += 0.0025;
         }
 
-        const renderedPhi = phi + pointerInteractionMovement.current;
-        state.phi = renderedPhi;
+        state.phi = phiRef.current;
         state.width = width * devicePixelRatio;
         state.height = width * devicePixelRatio;
 
@@ -144,7 +147,7 @@ export function HeroGlobe() {
             return;
           }
 
-          const projected = projectLocation(location, renderedPhi, width);
+          const projected = projectLocation(location, phiRef.current, width);
           label.style.left = `${projected.x}px`;
           label.style.top = `${projected.y}px`;
           label.style.opacity = projected.visible ? "1" : "0";
@@ -170,18 +173,37 @@ export function HeroGlobe() {
         ref={canvasRef}
         className="hero-globe__canvas"
         onPointerDown={(event) => {
-          pointerInteracting.current = event.clientX;
+          if (event.button !== 0 || pointerInteracting.current !== null) {
+            return;
+          }
+
+          pointerInteracting.current = {
+            pointerId: event.pointerId,
+            startX: event.clientX,
+            startPhi: phiRef.current,
+          };
+          event.currentTarget.setPointerCapture(event.pointerId);
         }}
-        onPointerUp={() => {
-          pointerInteracting.current = null;
+        onPointerMove={(event) => {
+          const interaction = pointerInteracting.current;
+          if (interaction?.pointerId === event.pointerId) {
+            phiRef.current =
+              interaction.startPhi + (event.clientX - interaction.startX) / 180;
+          }
         }}
-        onPointerOut={() => {
-          pointerInteracting.current = null;
+        onPointerUp={(event) => {
+          if (pointerInteracting.current?.pointerId === event.pointerId) {
+            pointerInteracting.current = null;
+          }
         }}
-        onMouseMove={(event) => {
-          if (pointerInteracting.current !== null) {
-            const delta = event.clientX - pointerInteracting.current;
-            pointerInteractionMovement.current = delta / 180;
+        onPointerCancel={(event) => {
+          if (pointerInteracting.current?.pointerId === event.pointerId) {
+            pointerInteracting.current = null;
+          }
+        }}
+        onLostPointerCapture={(event) => {
+          if (pointerInteracting.current?.pointerId === event.pointerId) {
+            pointerInteracting.current = null;
           }
         }}
         width="900"
